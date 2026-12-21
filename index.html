@@ -249,7 +249,7 @@ const ROTINA_V1=[
   {s:'19:30',e:'21:15',t:'Janela de recompensa (Dopamine Loading — lazer sem culpa)',a:'dev'},
   {s:'21:15',e:'22:00',t:'Desaceleração sem telas + fechamento do dia',a:'dev'}
 ];
-const ROUTINE_VERSION=2;
+const ROUTINE_VERSION=3;
 const rv1=b=>b?ROTINA_V1.findIndex(o=>o.s===b.s&&o.e===b.e&&o.t===b.t):-1;
 // Troca blocos da rotina v1 ainda intactos pela rotina v2 e mantém o que você mudou
 function migraDia(arr){
@@ -271,7 +271,7 @@ function migraDia(arr){
 function migraSemana(w){if(!w||typeof w!=='object')return w;w=JSON.parse(JSON.stringify(w));if(w.days&&typeof w.days==='object')for(let i=0;i<7;i++)if(Array.isArray(w.days[i]))w.days[i]=migraDia(w.days[i]);return w}
 function migraRotina(){
   if(mode==='db')return;
-  if((+S.routineVersion||0)>=ROUTINE_VERSION)return;
+  if((+S.routineVersion||0)>=2)return;
   try{
     const ks=[];for(let i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
     for(const k of ks){if(!k||!/^painel:w\d{4}-\d{2}-\d{2}$/.test(k))continue;
@@ -279,7 +279,51 @@ function migraRotina(){
       localStorage.setItem(k,JSON.stringify(migraSemana(w)))}
     if(!S.wake||S.wake==='06:00')S.wake='06:30';
     if(!S.sleep)S.sleep='22:00';
-    S.routineVersion=ROUTINE_VERSION;lsSet('settings',S);
+    S.routineVersion=2;lsSet('settings',S);
+  }catch(e){}
+}
+// Segunda 21/12/2026 (dia de live): migração v3, só esse dia
+const LIVE_SEG=[
+  {s:'06:30',e:'07:00',t:'Leitura: 5 a 10 páginas (antes de tudo, sem celular)',a:'leit',src:[0]},
+  {s:'07:00',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições',a:'cont',src:[1]},
+  {s:'09:00',e:'14:30',t:'Trade — 100% focado (sessão única)',a:'trade',src:[2,3]},
+  {s:'14:30',e:'15:00',t:'Jornal de trade — anotações e revisão do dia',a:'trade',src:[4]},
+  {s:'15:00',e:'17:00',t:'Live (tarde)',a:'cont',src:[3,5]},
+  {s:'19:00',e:'20:30',t:'Conteúdo (noite): edição, finalização e postagem',a:'cont',src:[5]},
+  {s:'20:30',e:'21:30',t:'Janela de recompensa (Dopamine Loading — lazer sem culpa)',a:'dev',src:[6]},
+  {s:'21:30',e:'22:00',t:'Desaceleração sem telas + fechamento do dia',a:'dev',src:[7]}
+];
+const NOTA_LIVE='Dia de live: horários das refeições alinhados com o plano do Robertin e com espaçamento amigo da dopamina.';
+const rv2=b=>b?ROTINA.findIndex(o=>o.s===b.s&&o.e===b.e&&o.t===b.t):-1;
+function migraSegLive(arr){
+  arr=Array.isArray(arr)?arr:[];
+  const old=arr.map(rv2);
+  if(!old.some(k=>k>=0))return arr;
+  const out=arr.filter((b,k)=>old[k]<0);
+  const srcs=k=>arr.filter((x,j)=>old[j]===k);
+  LIVE_SEG.forEach(n=>{
+    const sm=toMin(n.s),em=toMin(n.e);
+    if(out.some(x=>!x.o&&sm<toMin(x.e)&&em>toMin(x.s)))return;
+    if(out.some(x=>x.t===n.t&&x.s===n.s))return;
+    const found=n.src.flatMap(srcs);
+    if(!found.length)return;
+    const nb={id:uidGen(),s:n.s,e:n.e,t:n.t,a:n.a,st:'',r:false};
+    if(found.every(x=>x.st==='ok'))nb.st='ok';else if(found.length===1&&found[0].st)nb.st=found[0].st;
+    const L=found.flatMap(x=>okL(x.l));if(L.length)nb.l=okL(L);
+    out.push(nb)});
+  return out}
+function migraLive(){
+  if(mode==='db')return;
+  if((+S.routineVersion||0)>=3)return;
+  try{
+    const k='painel:w2026-12-21';let w=null;
+    try{w=JSON.parse(localStorage.getItem(k))}catch(e){}
+    if(w&&w.days&&Array.isArray(w.days[0])){w.days[0]=migraSegLive(w.days[0]);localStorage.setItem(k,JSON.stringify(w))}
+    let d=null;try{d=JSON.parse(localStorage.getItem('painel:diario'))}catch(e){}
+    if(!d||typeof d!=='object')d={d:{}};if(!d.d||typeof d.d!=='object')d.d={};
+    const cur=d.d['2026-12-21']||{};const t=String(cur.t||'');
+    if(!t.includes(NOTA_LIVE)){d.d['2026-12-21']={...cur,t:t?(t+'\n'+NOTA_LIVE):NOTA_LIVE,g:Array.isArray(cur.g)?cur.g:['','',''],at:new Date().toISOString()};localStorage.setItem('painel:diario',JSON.stringify(d))}
+    S.routineVersion=3;lsSet('settings',S);
   }catch(e){}
 }
 function semanaVazia(w){if(!w)return true;for(let i=0;i<7;i++)if(((w.days&&w.days[i])||[]).length)return false;return !(w.goals||[]).length}
@@ -538,7 +582,7 @@ setInterval(()=>render(),60000);
     try{const d=await C.use('desktop');if(d&&d.install&&(await d.install.state())==='available'){const b=$('#install');b.hidden=false;b.onclick=()=>d.install.request().catch(()=>{})}}catch(e){}
   }
   if(mode!=='db'){S=Object.assign(S,lsGet('settings')||{});status('Salvo neste aparelho');migraRotina()}
-  loadWeek();trInit();diaInit();
+  loadWeek();migraLive();loadWeek();trInit();diaInit();
 })();
 }
 </script>
