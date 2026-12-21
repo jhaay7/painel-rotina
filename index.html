@@ -226,10 +226,21 @@ const lsSet=(k,v)=>{try{const t=JSON.stringify(v);if(WS)WS.setItem('painel:'+k,t
 const uidGen=()=>Math.random().toString(36).slice(2,10);
 
 let wk=monday(new Date()),day=(new Date().getDay()+6)%7;
-let W=empty(),S={wake:'06:00',sleep:'22:00'};
+let W=empty(),S={wake:'06:30',sleep:'22:00'};
 let db=null,uid=null,mode='local',unsubW=null,tW=null,saving=false,again=false,tS=null;
 const key=w=>'w'+ymd(w||wk);
 const ROTINA=[
+  {s:'06:30',e:'07:00',t:'Leitura: 5 a 10 páginas (antes de tudo, sem celular)',a:'leit'},
+  {s:'07:00',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições',a:'cont'},
+  {s:'09:00',e:'13:00',t:'Trade — sessão da manhã (foco exclusivo)',a:'trade'},
+  {s:'13:00',e:'16:30',t:'Trade — sessão da tarde (foco exclusivo)',a:'trade'},
+  {s:'16:30',e:'17:00',t:'Jornal de trade — anotações e revisão do dia',a:'trade'},
+  {s:'18:45',e:'20:15',t:'Conteúdo (fim do dia): edição, finalização e postagem',a:'cont'},
+  {s:'20:15',e:'21:30',t:'Janela de recompensa (Dopamine Loading — lazer sem culpa)',a:'dev'},
+  {s:'21:30',e:'22:00',t:'Desaceleração sem telas + fechamento do dia',a:'dev'}
+];
+// Rotina v1 (06:00): usada só pela migração única para a rotina v2 (06:30)
+const ROTINA_V1=[
   {s:'06:00',e:'06:45',t:'Leitura: 5 a 10 páginas (antes de tudo, sem celular)',a:'leit'},
   {s:'06:45',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições',a:'cont'},
   {s:'09:00',e:'13:00',t:'Trade — sessão da manhã (foco exclusivo)',a:'trade'},
@@ -238,6 +249,39 @@ const ROTINA=[
   {s:'19:30',e:'21:15',t:'Janela de recompensa (Dopamine Loading — lazer sem culpa)',a:'dev'},
   {s:'21:15',e:'22:00',t:'Desaceleração sem telas + fechamento do dia',a:'dev'}
 ];
+const ROUTINE_VERSION=2;
+const rv1=b=>b?ROTINA_V1.findIndex(o=>o.s===b.s&&o.e===b.e&&o.t===b.t):-1;
+// Troca blocos da rotina v1 ainda intactos pela rotina v2 e mantém o que você mudou
+function migraDia(arr){
+  arr=Array.isArray(arr)?arr:[];
+  const old=arr.map(rv1);
+  if(!old.some(k=>k>=0))return arr;
+  const out=arr.filter((b,k)=>old[k]<0);
+  const srcOf=k=>arr.find((x,j)=>old[j]===k)||null;
+  ROTINA.forEach((n,ni)=>{
+    const sm=toMin(n.s),em=toMin(n.e);
+    if(out.some(x=>!x.o&&sm<toMin(x.e)&&em>toMin(x.s)))return;
+    if(out.some(x=>x.t===n.t))return;
+    if(!srcOf(ni===4?3:ni>4?ni-1:ni))return;
+    const nb={id:uidGen(),s:n.s,e:n.e,t:n.t,a:n.a,st:'',r:false};
+    const src=ni===4?null:srcOf(ni>4?ni-1:ni);
+    if(src){if(src.st)nb.st=src.st;if(okL(src.l).length)nb.l=okL(src.l)}
+    out.push(nb)});
+  return out}
+function migraSemana(w){if(!w||typeof w!=='object')return w;w=JSON.parse(JSON.stringify(w));if(w.days&&typeof w.days==='object')for(let i=0;i<7;i++)if(Array.isArray(w.days[i]))w.days[i]=migraDia(w.days[i]);return w}
+function migraRotina(){
+  if(mode==='db')return;
+  if((+S.routineVersion||0)>=ROUTINE_VERSION)return;
+  try{
+    const ks=[];for(let i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
+    for(const k of ks){if(!k||!/^painel:w\d{4}-\d{2}-\d{2}$/.test(k))continue;
+      let w;try{w=JSON.parse(localStorage.getItem(k))}catch(e){continue}
+      localStorage.setItem(k,JSON.stringify(migraSemana(w)))}
+    if(!S.wake||S.wake==='06:00')S.wake='06:30';
+    if(!S.sleep)S.sleep='22:00';
+    S.routineVersion=ROUTINE_VERSION;lsSet('settings',S);
+  }catch(e){}
+}
 function semanaVazia(w){if(!w)return true;for(let i=0;i<7;i++)if(((w.days&&w.days[i])||[]).length)return false;return !(w.goals||[]).length}
 function comRotina(w){w=norm(w);for(let i=0;i<7;i++)w.days[i]=ROTINA.map(b=>({id:uidGen(),s:b.s,e:b.e,t:b.t,a:b.a,st:'',r:!!b.r}));w.rot=1;return w}
 function aplicaRotina(existe){if(W.rot)return;
@@ -493,7 +537,7 @@ setInterval(()=>render(),60000);
     if(db&&uid){mode='db';try{const s=await col().doc('settings').get();if(s.exists)S=Object.assign(S,JSON.parse(JSON.stringify(s.data())))}catch(e){}}
     try{const d=await C.use('desktop');if(d&&d.install&&(await d.install.state())==='available'){const b=$('#install');b.hidden=false;b.onclick=()=>d.install.request().catch(()=>{})}}catch(e){}
   }
-  if(mode!=='db'){S=Object.assign(S,lsGet('settings')||{});status('Salvo neste aparelho')}
+  if(mode!=='db'){S=Object.assign(S,lsGet('settings')||{});status('Salvo neste aparelho');migraRotina()}
   loadWeek();trInit();diaInit();
 })();
 }
