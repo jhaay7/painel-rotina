@@ -87,6 +87,31 @@ form{display:grid;gap:8px}
 @media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:460px){.blk{grid-template-columns:66px minmax(0,1fr)}.blk .acts{grid-column:2}.blk .tm{font-size:17px}.bl{grid-template-columns:76px minmax(0,1fr) 78px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+/* Sincronização entre aparelhos */
+.syncpill{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 12px;font-size:14px;color:var(--mut);border-radius:999px}
+.syncpill i{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}
+.syncpill[data-s=ok] i{background:var(--ok)}.syncpill[data-s=ok]{color:var(--ink)}
+.syncpill[data-s=busy] i{background:#c9851f}
+.syncpill[data-s=err] i{background:var(--bad)}.syncpill[data-s=err]{color:var(--bad)}
+.syncpill[data-s=off] i{background:transparent;box-shadow:inset 0 0 0 2px var(--mut)}
+.syncov{position:fixed;inset:0;z-index:50;background:light-dark(rgba(22,24,27,.38),rgba(0,0,0,.6));display:flex;align-items:center;justify-content:center;padding:14px}
+.syncov[hidden]{display:none}
+.syncbox{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(480px,100%);max-height:calc(100dvh - 28px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.18)}
+.synctop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.synctop h2{margin:0}
+.syncx{min-width:44px;padding:0;border:none;background:none;color:var(--mut);font-size:18px}
+.syncbox p{margin:0 0 10px;font-size:15px}
+.syncsteps{margin:0 0 12px;padding-left:22px;font-size:15px}.syncsteps li{margin-bottom:10px}
+.syncbox label.syncl{display:block;font-size:14px;font-weight:700;margin:4px 0 6px}
+.synckey{display:flex;gap:6px}.synckey input{flex:1;width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.synckey button{font-size:14px;padding:0 12px}
+.syncacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.syncacts button{flex:1 1 auto}
+.syncst{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--bg)}
+.syncst b{display:block}.syncst small{color:var(--mut);font-size:13px}
+.syncsub{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.syncsub button{min-height:38px;font-size:14px;color:var(--mut)}
+.syncmsg{font-size:14px;margin:10px 0 0;min-height:1.2em;color:var(--mut)}.syncmsg.bad{color:var(--bad)}.syncmsg.good{color:var(--ok)}
 </style>
 </head>
 <body>
@@ -97,6 +122,7 @@ form{display:grid;gap:8px}
     <button data-act="today">Hoje</button>
     <button data-act="next" aria-label="Próxima semana">›</button>
     <button id="install" hidden>Instalar no computador</button>
+    <button id="syncbtn" class="syncpill" type="button" data-s="none" aria-haspopup="dialog"><i aria-hidden="true"></i><span>Sincronizar</span></button>
   </div>
   <p id="status">Carregando…</p>
 </header>
@@ -203,6 +229,31 @@ form{display:grid;gap:8px}
     </div>
   </aside>
 </main>
+
+<div class="syncov" id="syncov" hidden>
+  <div class="syncbox" role="dialog" aria-modal="true" aria-labelledby="synctitle">
+    <div class="synctop"><h2 id="synctitle">Sincronizar entre aparelhos</h2><button type="button" class="syncx" id="syncclose" aria-label="Fechar">✕</button></div>
+    <div id="syncsetup">
+      <p>Suas marcações, blocos, Trilhas e comentários ficam guardados num <b>Gist privado</b> da sua conta do GitHub e aparecem iguais no iPhone e no computador.</p>
+      <ol class="syncsteps">
+        <li><a class="lk" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Painel+Rotina+Sync" target="_blank" rel="noopener">Criar a chave só de Gist no GitHub ↗</a><br>Na página que abrir, desça até o fim, toque em <b>Generate token</b> e copie a chave.</li>
+        <li>Cole a mesma chave aqui e no outro aparelho. <span class="note" style="display:block;margin:2px 0 0">Conecte primeiro o aparelho mais atualizado (por exemplo, o iPhone), pra ele enviar os dados atuais pra nuvem. O segundo aparelho baixa esses dados ao conectar.</span></li>
+      </ol>
+      <label class="syncl" for="synctoken">Chave do GitHub (só Gist)</label>
+      <div class="synckey"><input id="synctoken" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ghp_… ou github_pat_…"><button type="button" id="synceye" aria-pressed="false">Mostrar</button></div>
+      <div class="syncacts"><button type="button" class="pri" id="syncconnect">Conectar e sincronizar</button></div>
+    </div>
+    <div id="syncon" hidden>
+      <div class="syncst"><b id="syncstate">Sincronizado</b><small id="synclast">Última sincronização: —</small></div>
+      <p class="note" style="margin:0">As mudanças sobem sozinhas e o outro aparelho recebe em até 25 segundos, ou assim que você voltar pra ele.</p>
+      <div class="syncacts"><button type="button" class="pri" id="syncnow">Sincronizar agora</button><button type="button" id="syncdisc">Desconectar</button></div>
+      <div class="syncsub"><button type="button" id="syncpush">Enviar deste aparelho</button><button type="button" id="syncpull">Baixar da nuvem</button></div>
+      <p class="note" style="margin:8px 0 0">Se algo parecer errado: “Enviar deste aparelho” faz a nuvem ficar igual a este aparelho; “Baixar da nuvem” faz este aparelho ficar igual à nuvem.</p>
+    </div>
+    <p class="syncmsg" id="syncmsg" role="status" aria-live="polite"></p>
+    <p class="note">A chave fica salva só neste aparelho (no navegador). Nunca compartilhe a chave.</p>
+  </div>
+</div>
 
 <script>
 {
@@ -573,6 +624,175 @@ $('#copyprev').addEventListener('click',async()=>{
 });
 setInterval(()=>render(),60000);
 
+// ===== Sincronização entre aparelhos (Gist privado do GitHub) =====
+// A chave fica só no localStorage deste aparelho, em chaves "painelSync:*", que nunca entram no pacote enviado.
+const SY={API:'https://api.github.com',FILE:'painel-rotina-sync.json',DESC:'Painel da Semana — Sync privado',
+  K:{tok:'painelSync:token',id:'painelSync:gistId',ua:'painelSync:updatedAt',dirty:'painelSync:dirty',last:'painelSync:lastSync',bk:'painelSync:backup'},
+  tok:'',id:'',ua:0,dirty:false,last:0,busy:false,timer:null,applying:false,state:'none',poll:null};
+const syGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const sySet=(k,v)=>{try{if(v===null||v===undefined)localStorage.removeItem(k);else localStorage.setItem(k,String(v))}catch(e){}};
+const syOnline=()=>navigator.onLine!==false;
+function syLoad(){SY.tok=syGet(SY.K.tok)||'';SY.id=syGet(SY.K.id)||'';SY.ua=+syGet(SY.K.ua)||0;SY.dirty=syGet(SY.K.dirty)==='1';SY.last=+syGet(SY.K.last)||0}
+const syOn=()=>!!(SY.tok&&SY.id);
+function syKeys(){const ks=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf('painel:')===0)ks.push(k)}}catch(e){}return ks.sort()}
+function sySnapshot(){const o={};for(const k of syKeys()){const v=localStorage.getItem(k);try{o[k]=JSON.parse(v)}catch(e){o[k]=v}}return o}
+const syCanon=o=>JSON.stringify(o,(k,v)=>(v&&typeof v==='object'&&!Array.isArray(v))?Object.keys(v).sort().reduce((a,kk)=>(a[kk]=v[kk],a),{}):v);
+function syWrite(data){SY.applying=true;try{
+  for(const k of syKeys())if(!(k in data))localStorage.removeItem(k);
+  for(const k of Object.keys(data)){if(k.indexOf('painel:')!==0)continue;const v=data[k];localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))}
+}finally{SY.applying=false}}
+// Recarrega tudo da memória local e redesenha (sem rodar migrações de novo)
+function syReload(){SY.applying=true;try{syReloadNow()}finally{SY.applying=false}}
+function syReloadNow(){
+  if(editId)endEdit();
+  S={wake:'06:30',sleep:'22:00'};S=Object.assign(S,lsGet('settings')||{});
+  const raw=lsGet(key());W=norm(raw);
+  TR=normTR(lsGet('trilhas'));trLoaded=true;
+  const d=lsGet('diario');DI=(d&&d.d&&typeof d.d==='object')?d.d:{};
+  diShown='';
+  aplicaRotina(!!raw);render();renderTr();diaRender();
+}
+function syApply(data,ua){syWrite(data);SY.ua=ua;SY.dirty=false;sySet(SY.K.ua,ua);sySet(SY.K.dirty,null);clearTimeout(SY.timer);SY.timer=null;syReload()}
+
+// Detecta qualquer gravação local (inclusive as diretas das migrações)
+try{const P=Storage.prototype,_s=P.setItem,_r=P.removeItem,_c=P.clear;
+  P.setItem=function(k,v){const mine=this===window.localStorage&&typeof k==='string'&&k.indexOf('painel:')===0;const old=mine?this.getItem(k):null;_s.call(this,k,v);if(mine&&old!==String(v))syChanged()};
+  P.removeItem=function(k){const mine=this===window.localStorage&&typeof k==='string'&&k.indexOf('painel:')===0;const had=mine&&this.getItem(k)!==null;_r.call(this,k);if(mine&&had)syChanged()};
+  P.clear=function(){const mine=this===window.localStorage;_c.call(this);if(mine)syChanged()};
+}catch(e){}
+function syChanged(){if(SY.applying||!SY.tok)return;
+  SY.ua=Math.max(Date.now(),SY.ua+1);SY.dirty=true;sySet(SY.K.ua,SY.ua);sySet(SY.K.dirty,'1');
+  if(SY.id)sySchedule(1200)}
+function sySchedule(ms){clearTimeout(SY.timer);SY.timer=setTimeout(()=>{SY.timer=null;syPush()},ms)}
+
+function syErr(msg,kind){const e=new Error(msg);e.kind=kind||'';e.sy=true;return e}
+function syErrMsg(e){return e&&e.sy?e.message:'Não consegui sincronizar agora. Tento de novo em instantes.'}
+async function syApi(path,opt={}){
+  if(!syOnline())throw syErr('Sem internet: tudo continua salvo neste aparelho e sincroniza quando a conexão voltar.','net');
+  let r;try{r=await fetch(SY.API+path,{...opt,cache:'no-store',headers:{'Authorization':'Bearer '+SY.tok,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}})}
+  catch(e){throw syErr('Sem conexão com o GitHub agora. Tudo continua salvo neste aparelho.','net')}
+  if(r.status===401)throw syErr('Chave inválida ou expirada. Gere uma nova chave só de Gist e conecte de novo.','auth');
+  if(r.status===403||r.status===429){const rem=r.headers.get('x-ratelimit-remaining');throw syErr(rem==='0'?'O GitHub pediu uma pausa (limite de uso). Tento de novo em alguns minutos.':'A chave não tem permissão de Gist. Gere a chave pelo link do passo 1.','auth')}
+  if(r.status===404)throw syErr('Não encontrei o Gist de sincronização na sua conta.','missing');
+  if(!r.ok)throw syErr('O GitHub respondeu com erro ('+r.status+'). Tento de novo em instantes.','http');
+  if(r.status===204)return null;
+  try{return await r.json()}catch(e){throw syErr('Resposta inesperada do GitHub.','http')}
+}
+async function syFind(){for(let p=1;p<=5;p++){const l=await syApi('/gists?per_page=100&page='+p);if(!Array.isArray(l))return null;
+  const g=l.find(x=>x&&x.files&&x.files[SY.FILE]);if(g)return g.id;if(l.length<100)return null}return null}
+async function syRead(){const g=await syApi('/gists/'+encodeURIComponent(SY.id));const f=g&&g.files&&g.files[SY.FILE];if(!f)return null;
+  let txt=f.content;if(f.truncated&&f.raw_url){try{txt=await (await fetch(f.raw_url,{cache:'no-store'})).text()}catch(e){return null}}
+  let j=null;try{j=JSON.parse(txt)}catch(e){return null}
+  if(!j||typeof j!=='object'||!j.data||typeof j.data!=='object'||Array.isArray(j.data))return null;
+  return {updatedAt:+j.updatedAt||0,data:j.data}}
+const syBody=ua=>JSON.stringify({description:SY.DESC,files:{[SY.FILE]:{content:JSON.stringify({schemaVersion:1,updatedAt:ua,data:sySnapshot()})}}});
+async function syCreate(){const ua=SY.ua||Date.now();const g=await syApi('/gists',{method:'POST',body:JSON.stringify({...JSON.parse(syBody(ua)),public:false})});
+  if(!g||!g.id)throw syErr('O GitHub não devolveu o Gist criado.','http');
+  SY.id=g.id;SY.ua=ua;SY.dirty=false;sySet(SY.K.id,g.id);sySet(SY.K.ua,ua);sySet(SY.K.dirty,null);syDone()}
+function syDone(){SY.last=Date.now();sySet(SY.K.last,SY.last);syStatus('ok');syRenderModal()}
+function syFail(e){syStatus(e&&e.kind==='net'?'off':'err');syRenderModal(syErrMsg(e),e&&e.kind==='net'?'':'bad')}
+
+// Envia o estado deste aparelho (depois de conferir se a nuvem não mudou enquanto isso)
+async function syPush(force){
+  if(!syOn()||SY.busy)return false;
+  if(!SY.dirty&&!force)return true;
+  SY.busy=true;syStatus('busy');let again=false,ok=false,held=true;
+  try{
+    if(!force){let rem=null;try{rem=await syRead()}catch(e){if(e.kind==='missing'){SY.id='';sySet(SY.K.id,null);SY.busy=false;held=false;await syRecreate();return true}throw e}
+      if(rem&&rem.updatedAt>SY.ua){ // outro aparelho enviou algo mais novo antes deste envio
+        if(syCanon(rem.data)===syCanon(sySnapshot())){SY.dirty=false;sySet(SY.K.dirty,null);SY.ua=rem.updatedAt;sySet(SY.K.ua,rem.updatedAt);syDone();return true}
+        SY.busy=false;held=false;syStatus('err');syRenderModal('Outro aparelho enviou mudanças mais novas antes deste envio. Toque em “Baixar da nuvem” pra usar a versão da nuvem ou em “Enviar deste aparelho” pra manter a deste aparelho.','bad');return false}
+      if(rem&&syCanon(rem.data)===syCanon(sySnapshot())){SY.dirty=false;sySet(SY.K.dirty,null);SY.ua=Math.max(SY.ua,rem.updatedAt);sySet(SY.K.ua,SY.ua);syDone();return true}}
+    const sent=SY.ua||Date.now();
+    try{await syApi('/gists/'+encodeURIComponent(SY.id),{method:'PATCH',body:syBody(sent)})}
+    catch(e){if(e.kind!=='missing')throw e;SY.id='';sySet(SY.K.id,null);SY.busy=false;held=false;await syRecreate();return true}
+    if(SY.ua===sent){SY.dirty=false;sySet(SY.K.dirty,null)}else again=true;
+    syDone();ok=true;
+  }catch(e){syFail(e)}
+  finally{if(held)SY.busy=false;if(again||(ok&&SY.dirty))sySchedule(1200)}
+  return ok}
+async function syRecreate(){const id=await syFind();if(id){SY.id=id;sySet(SY.K.id,id);SY.busy=false;return syPush(true)}await syCreate();return true}
+
+// Busca a nuvem e aplica se for mais nova e não houver mudança local pendente
+async function syPull(){
+  if(!SY.tok||SY.busy)return;
+  if(!SY.id){ // conectado, mas o Gist ainda não foi localizado/criado
+    SY.busy=true;try{const id=await syFind();if(id){SY.id=id;sySet(SY.K.id,id)}else{await syCreate();return}}catch(e){syFail(e);return}finally{SY.busy=false}}
+  if(SY.dirty||SY.timer){await syPush();return}
+  SY.busy=true;let missing=false;
+  try{const rem=await syRead();
+    if(rem&&rem.updatedAt>SY.ua&&!SY.dirty&&!SY.timer){
+      if(syCanon(rem.data)!==syCanon(sySnapshot())){syApply(rem.data,rem.updatedAt)}
+      else{SY.ua=rem.updatedAt;sySet(SY.K.ua,rem.updatedAt)}
+    }
+    syDone();
+  }catch(e){if(e.kind==='missing')missing=true;else syFail(e)}
+  finally{SY.busy=false}
+  if(missing){SY.id='';sySet(SY.K.id,null);SY.busy=true;try{await syRecreate()}catch(e){syFail(e)}finally{SY.busy=false}}
+}
+
+async function syConnect(t){
+  t=String(t||'').trim();if(!t){syMsg('Cole a chave do GitHub antes de conectar.','bad');return}
+  if(SY.busy)return;
+  const prev=SY.tok;SY.tok=t;SY.busy=true;syStatus('busy');syMsg('Conectando…');
+  let okMsg='';
+  try{
+    let id=await syFind();
+    if(!id){sySet(SY.K.tok,t);await syCreate();okMsg='Conectado! Os dados deste aparelho foram enviados pra nuvem. Agora cole a mesma chave no outro aparelho.'}
+    else{SY.id=id;const rem=await syRead();sySet(SY.K.tok,t);sySet(SY.K.id,id);
+      if(rem){const local=sySnapshot();if(syCanon(rem.data)!==syCanon(local))sySet(SY.K.bk,JSON.stringify({at:Date.now(),data:local}));
+        syApply(rem.data,rem.updatedAt);syDone();okMsg='Conectado! Baixei os dados da nuvem pra este aparelho.'}
+      else{SY.busy=false;SY.dirty=true;await syPush(true);okMsg='Conectado!'}}
+    $('#synctoken').value='';
+  }catch(e){SY.tok=prev;if(!prev){SY.id=''}syFail(e);SY.busy=false;syRenderModal();return}
+  SY.busy=false;syRenderModal(okMsg,'good');if(SY.dirty)sySchedule(1200)}
+function syDisconnect(){clearTimeout(SY.timer);SY.timer=null;SY.tok='';SY.id='';SY.dirty=false;
+  [SY.K.tok,SY.K.id,SY.K.dirty].forEach(k=>sySet(k,null));syStatus('none');syRenderModal('Desconectado. Os dados continuam salvos neste aparelho e na nuvem.','')}
+async function syForcePull(){if(!syOn()||SY.busy)return;SY.busy=true;syStatus('busy');let m='';
+  try{const rem=await syRead();if(!rem)throw syErr('A nuvem ainda não tem dados salvos.','http');
+    const local=sySnapshot();if(syCanon(rem.data)!==syCanon(local))sySet(SY.K.bk,JSON.stringify({at:Date.now(),data:local}));
+    clearTimeout(SY.timer);SY.timer=null;syApply(rem.data,rem.updatedAt||Date.now());syDone();m='Pronto: este aparelho agora está igual à nuvem.'}
+  catch(e){syFail(e);SY.busy=false;return}
+  SY.busy=false;syRenderModal(m,'good')}
+
+// Interface
+function syStatus(s){SY.state=s;const b=$('#syncbtn');if(!b)return;
+  if(!SY.tok)s='none';else if(s==='ok'&&!syOnline())s='off';
+  const txt={none:'Sincronizar',ok:'Sincronizado',busy:'Sincronizando…',err:'Erro no sync',off:'Sem internet'}[s]||'Sincronizar';
+  b.dataset.s=s;b.querySelector('span').textContent=txt;b.setAttribute('aria-label','Sincronização: '+txt)}
+function syMsg(t,cls){const m=$('#syncmsg');if(!m)return;m.textContent=t||'';m.className='syncmsg'+(cls?' '+cls:'')}
+function syRenderModal(msg,cls){if(!$('#syncov'))return;const on=!!SY.tok;
+  $('#syncsetup').hidden=on;$('#syncon').hidden=!on;
+  if(on){const s=SY.state;const pend=SY.dirty||SY.timer;
+    $('#syncstate').textContent=!syOnline()?'Sem internet · salvo neste aparelho'+(pend?' (envio pendente)':''):s==='busy'?'Sincronizando…':s==='err'?'Erro no sync':pend?'Alterações aguardando envio':'Sincronizado';
+    $('#synclast').textContent='Última sincronização: '+(SY.last?new Date(SY.last).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—')}
+  if(msg!==undefined)syMsg(msg,cls)}
+function syOpen(){syRenderModal('');$('#syncov').hidden=false;document.body.style.overflow='hidden';setTimeout(()=>{const f=SY.tok?$('#syncnow'):$('#synctoken');if(f&&!matchMedia('(pointer:coarse)').matches)f.focus()},30)}
+function syClose(){$('#syncov').hidden=true;document.body.style.overflow='';$('#syncbtn').focus({preventScroll:true})}
+function syInit(){
+  syLoad();
+  $('#syncbtn').addEventListener('click',syOpen);
+  $('#syncclose').addEventListener('click',syClose);
+  $('#syncov').addEventListener('click',e=>{if(e.target.id==='syncov')syClose()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#syncov').hidden)syClose()});
+  $('#synceye').addEventListener('click',()=>{const i=$('#synctoken'),sh=i.type==='password';i.type=sh?'text':'password';$('#synceye').textContent=sh?'Ocultar':'Mostrar';$('#synceye').setAttribute('aria-pressed',String(sh))});
+  $('#syncconnect').addEventListener('click',()=>syConnect($('#synctoken').value));
+  $('#synctoken').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();syConnect($('#synctoken').value)}});
+  $('#syncdisc').addEventListener('click',syDisconnect);
+  $('#syncnow').addEventListener('click',async()=>{if(!syOn()){await syPull();return}syMsg('Sincronizando…');if(SY.dirty||SY.timer){clearTimeout(SY.timer);SY.timer=null;if(await syPush())syRenderModal('Sincronizado agora.','good')}else{await syPull();if(SY.state==='ok')syRenderModal('Sincronizado agora.','good')}});
+  $('#syncpush').addEventListener('click',async()=>{clearTimeout(SY.timer);SY.timer=null;syMsg('Enviando…');if(await syPush(true))syRenderModal('Pronto: a nuvem agora está igual a este aparelho.','good')});
+  $('#syncpull').addEventListener('click',()=>{syMsg('Baixando…');syForcePull()});
+  syStatus(SY.tok?(SY.dirty?'busy':'ok'):'none');
+  if(SY.tok){if(!syOnline())syStatus('off');else syPull()}
+  const wake=()=>{if(!SY.tok)return;if(SY.dirty||SY.timer){clearTimeout(SY.timer);SY.timer=null;syPush()}else syPull()};
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake();else if(SY.tok&&SY.dirty&&!SY.busy){clearTimeout(SY.timer);SY.timer=null;syPush()}});
+  window.addEventListener('focus',wake);
+  window.addEventListener('online',wake);
+  window.addEventListener('offline',()=>{if(SY.tok)syStatus('off')});
+  window.addEventListener('pagehide',()=>{if(SY.tok&&SY.dirty&&!SY.busy){clearTimeout(SY.timer);SY.timer=null;syPush()}});
+  SY.poll=setInterval(()=>{if(document.visibilityState!=='visible'||!SY.tok||SY.busy||SY.timer||SY.dirty)return;syPull()},25000);
+}
+
 (async()=>{
   render();
   const C=window.claude;
@@ -583,6 +803,7 @@ setInterval(()=>render(),60000);
   }
   if(mode!=='db'){S=Object.assign(S,lsGet('settings')||{});status('Salvo neste aparelho');migraRotina()}
   loadWeek();migraLive();loadWeek();trInit();diaInit();
+  try{syInit()}catch(e){}
 })();
 }
 </script>
