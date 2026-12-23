@@ -47,6 +47,9 @@ input,select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid 
 .bar i{position:absolute;inset:0 auto 0 0;border-radius:8px;background:var(--ink);transition:width .3s}
 .bar i.rv{background:repeating-linear-gradient(135deg,#c9851f 0 6px,light-dark(#f3d9a8,#6b4a12) 6px 12px);border-radius:0 8px 8px 0}
 .blk.res{border-left:4px dashed #c9851f;padding-left:10px}
+.blk.par{margin-left:18px;padding-left:10px;border-left:3px solid var(--line)}
+.parpill{display:inline-block;font-size:12px;font-weight:500;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
+@media(max-width:460px){.blk.par{margin-left:10px;padding-left:8px}}
 .ck{display:flex;gap:10px;align-items:center;font-size:15px}.ck input{width:22px;height:22px;min-height:0;accent-color:#c9851f}
 .xtra{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}.xtra .if{font-size:13px;color:var(--mut)}.xtra .th{font-weight:600;overflow-wrap:anywhere}
 .xtra .r{display:flex;gap:10px;align-items:center}.xtra .r div{flex:1}.xtra button{min-height:36px;padding:0 10px;font-size:14px}
@@ -280,7 +283,20 @@ let wk=monday(new Date()),day=(new Date().getDay()+6)%7;
 let W=empty(),S={wake:'06:30',sleep:'22:00'};
 let db=null,uid=null,mode='local',unsubW=null,tW=null,saving=false,again=false,tS=null;
 const key=w=>'w'+ymd(w||wk);
+// Rotina padrão v5 (a partir de qui 24/12/2026): 1 artigo da trilha todo dia logo depois da leitura
 const ROTINA=[
+  {s:'06:30',e:'07:00',t:'Leitura: 5 a 10 páginas (antes de tudo, sem celular)',a:'leit'},
+  {s:'07:00',e:'07:20',t:'Ler 1 artigo da trilha (mínimo diário)',a:'leit'},
+  {s:'07:20',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições',a:'cont'},
+  {s:'09:00',e:'13:00',t:'Trade — sessão da manhã (foco exclusivo)',a:'trade'},
+  {s:'13:00',e:'16:30',t:'Trade — sessão da tarde (foco exclusivo)',a:'trade'},
+  {s:'16:30',e:'17:00',t:'Jornal de trade — anotações e revisão do dia',a:'trade'},
+  {s:'18:45',e:'20:15',t:'Conteúdo (fim do dia): edição, finalização e postagem',a:'cont'},
+  {s:'20:15',e:'21:30',t:'Janela de recompensa (Dopamine Loading — lazer sem culpa)',a:'dev'},
+  {s:'21:30',e:'22:00',t:'Desaceleração sem telas + fechamento do dia',a:'dev'}
+];
+// Rotina v2 (06:30, sem o bloco de artigo): usada só pelas migrações antigas (v3 segunda, v4 quarta)
+const ROTINA_V2=[
   {s:'06:30',e:'07:00',t:'Leitura: 5 a 10 páginas (antes de tudo, sem celular)',a:'leit'},
   {s:'07:00',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições',a:'cont'},
   {s:'09:00',e:'13:00',t:'Trade — sessão da manhã (foco exclusivo)',a:'trade'},
@@ -345,7 +361,7 @@ const LIVE_SEG=[
   {s:'21:30',e:'22:00',t:'Desaceleração sem telas + fechamento do dia',a:'dev',src:[7]}
 ];
 const NOTA_LIVE='Dia de live: horários das refeições alinhados com o plano do Robertin e com espaçamento amigo da dopamina.';
-const rv2=b=>b?ROTINA.findIndex(o=>o.s===b.s&&o.e===b.e&&o.t===b.t):-1;
+const rv2=b=>b?ROTINA_V2.findIndex(o=>o.s===b.s&&o.e===b.e&&o.t===b.t):-1;
 function migraSegLive(arr){
   arr=Array.isArray(arr)?arr:[];
   const old=arr.map(rv2);
@@ -413,21 +429,67 @@ function migraQua23(){
   try{
     let w=null;try{w=JSON.parse(localStorage.getItem(QUA23_KEY))}catch(e){}
     if(!(w&&w.days&&Array.isArray(w.days[2])))return;
-    const antes=JSON.stringify(w.days[2]);
-    w.days[2]=migraQua23Dia(w.days[2]);
-    if(JSON.stringify(w.days[2])!==antes)localStorage.setItem(QUA23_KEY,JSON.stringify(w));
+    // v5: a quarta 23/12 fica como o usuário deixou (a v4 nunca chegou a ser publicada); só marca como feita
     S.qua23=1;if((+S.routineVersion||0)<4)S.routineVersion=4;lsSet('settings',S);
   }catch(e){}
 }
+// Artigo diário (rotina v5): a partir de qui 24/12/2026, 1 artigo da trilha logo depois da leitura da manhã
+const ART_DESDE='2026-12-24';
+const ART_DIA={s:'07:00',e:'07:20',t:'Ler 1 artigo da trilha (mínimo diário)',a:'leit'};
+const ART_QUI24={s:'07:00',e:'07:30',t:'Ler artigos: @pengboy555 (IA) + @pullupdotfamily',a:'leit',l:['https://x.com/pengboy555/status/2135211835859071253','https://x.com/pullupdotfamily/status/2135578450354450433']};
+const CONT_MANHA_V2={s:'07:00',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições'};
+function rotinaDoDia(dt){
+  if(dt!=='2026-12-24')return ROTINA;
+  return ROTINA.map(b=>b===ROTINA[1]?ART_QUI24:b).map(b=>b.t===ROTINA[2].t&&b.s==='07:20'?{...b,s:'07:30'}:b)}
+const ehContManhaV2=b=>!!b&&b.s===CONT_MANHA_V2.s&&b.e===CONT_MANHA_V2.e&&b.t===CONT_MANHA_V2.t;
+function migraArtigosDia(arr,dt){
+  arr=Array.isArray(arr)?arr:[];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||dt<ART_DESDE)return arr;
+  const qui=dt==='2026-12-24',art=qui?ART_QUI24:ART_DIA,novoIni=qui?'07:30':'07:20';
+  const jaTem=arr.some(b=>b&&(b.t===art.t||b.t===ART_DIA.t||b.t===ART_QUI24.t));
+  const i=arr.findIndex(ehContManhaV2);
+  if(i<0){
+    // Qui 24/12 com a manhã já personalizada: só acrescenta o bloco dos artigos (pode ficar em paralelo), sem mexer no resto
+    if(!qui||jaTem)return arr;
+    const nb={id:uidGen(),s:art.s,e:art.e,t:art.t,a:art.a,st:'',r:false,l:okL(art.l)};
+    return arr.concat([nb])}
+  const out=arr.slice();
+  out[i]={...arr[i],s:novoIni};
+  if(!jaTem){const nb={id:uidGen(),s:art.s,e:art.e,t:art.t,a:art.a,st:'',r:false};if(okL(art.l).length)nb.l=okL(art.l);out.splice(i,0,nb)}
+  return out}
+function migraArtigos(){
+  if(mode==='db')return;
+  if((+S.routineVersion||0)>=5)return;
+  try{
+    const ks=[];for(let i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
+    for(const k of ks){
+      const m=k&&/^painel:w(\d{4}-\d{2}-\d{2})$/.exec(k);if(!m)continue;
+      const seg=m[1];if(seg<'2026-12-21')continue;
+      let w;try{w=JSON.parse(localStorage.getItem(k))}catch(e){continue}
+      if(!w||typeof w!=='object'||!w.days||typeof w.days!=='object')continue;
+      const antes=JSON.stringify(w);
+      const base=new Date(+seg.slice(0,4),+seg.slice(5,7)-1,+seg.slice(8,10));
+      for(let i=0;i<7;i++){const dk=String(i);if(!Array.isArray(w.days[dk]))continue;w.days[dk]=migraArtigosDia(w.days[dk],ymd(addD(base,i)))}
+      if(JSON.stringify(w)!==antes)localStorage.setItem(k,JSON.stringify(w))}
+    S.routineVersion=5;lsSet('settings',S);
+  }catch(e){}
+}
 function semanaVazia(w){if(!w)return true;for(let i=0;i<7;i++)if(((w.days&&w.days[i])||[]).length)return false;return !(w.goals||[]).length}
-function comRotina(w){w=norm(w);for(let i=0;i<7;i++)w.days[i]=ROTINA.map(b=>({id:uidGen(),s:b.s,e:b.e,t:b.t,a:b.a,st:'',r:!!b.r}));w.rot=1;return w}
+function comRotina(w){w=norm(w);for(let i=0;i<7;i++)w.days[i]=rotinaDoDia(ymd(addD(wk,i))).map(b=>{const nb={id:uidGen(),s:b.s,e:b.e,t:b.t,a:b.a,st:'',r:!!b.r};if(okL(b.l).length)nb.l=okL(b.l);return nb});w.rot=1;return w}
 function aplicaRotina(existe){if(W.rot)return;
   if(existe&&!semanaVazia(W)){W.rot=1;save();return}
   W=comRotina(W);save();render()}
 const col=()=>db.collection('data/users/'+uid);
 const cap=()=>Math.max(60,toMin(S.sleep)-toMin(S.wake));
 const dur=b=>Math.max(0,toMin(b.e)-toMin(b.s));
-const used=(i,r=false)=>(W.days[i]||[]).filter(b=>!b.o&&!!b.r===r).reduce((a,b)=>a+dur(b),0);
+// Minutos cobertos por uma lista de blocos, contando horários sobrepostos (em paralelo) uma vez só
+const uniao=bs=>{const iv=bs.map(b=>[toMin(b.s),toMin(b.e)]).filter(([s,e])=>e>s).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  let tot=0,cs=null,ce=null;for(const [s,e] of iv){if(cs===null||s>ce){if(cs!==null)tot+=ce-cs;cs=s;ce=e}else ce=Math.max(ce,e)}if(cs!==null)tot+=ce-cs;return tot};
+// Um bloco é "em paralelo" quando bate horário com outro bloco que começa antes (ou, empatando, que termina depois / veio antes na lista)
+const emParalelo=(b,arr,j)=>{const bs=toMin(b.s),be=toMin(b.e);if(!(be>bs))return false;
+  return arr.some((x,k)=>{if(x===b)return false;const xs=toMin(x.s),xe=toMin(x.e);if(!(xe>xs)||!(bs<xe&&be>xs))return false;
+    if(xs<bs)return true;if(xs>bs)return false;if(xe>be)return true;if(xe<be)return false;return k<j})};
+const used=(i,r=false)=>uniao((W.days[i]||[]).filter(b=>!b.o&&!!b.r===r));
 const usedAll=i=>used(i)+used(i,true);
 const status=t=>{$('#status').textContent=t};
 
@@ -508,9 +570,9 @@ function render(){
   $('#fill').style.width=Math.min(100,p)+'%';$('#fill').style.background=u>c?'var(--bad)':'var(--ink)';
   $('#mtext').innerHTML='<span>Planejado <strong>'+fmtH(u)+'</strong> de '+fmtH(c)+' ('+Math.round(p)+'%)</span><span>Livre: <strong>'+fmtH(Math.max(0,c-u))+'</strong></span>';
   const now=new Date(),nm=now.getHours()*60+now.getMinutes(),isToday=ymd(addD(wk,day))===today;
-  const bl=[...(W.days[day]||[])].sort((a,b)=>toMin(a.s)-toMin(b.s));
-  $('#blocks').innerHTML=bl.length?bl.map(b=>{const a=AM[b.a]||AM.outro,cur=isToday&&nm>=toMin(b.s)&&nm<toMin(b.e);
-    return `<li class="blk ${b.st==='ok'?'ok':b.st==='miss'?'miss':''}${cur?' now':''}"><div class="tm">${esc(b.s)}<small>até ${esc(b.e)}</small></div><div><div class="tt">${esc(b.t)}</div>${okL(b.l).map((u,k,a)=>`<a class="lk" href="${esc(u)}" target="_blank" rel="noopener">Abrir${a.length>1?' '+(k+1):''} ↗</a>`).join('')}<span class="chip"><i style="background:${a.c}"></i>${a.n}${cur?' · agora':''}${b.st==='redo'?' · refeito':''}${b.mv?' · passou pro dia seguinte':''}${b.o?' · 2º monitor':''}</span></div><div class="acts"><button class="y${b.st==='ok'?' on':''}" data-st="ok" data-id="${esc(b.id)}" aria-label="Cumpri">✓</button><button class="n${b.st==='miss'||b.st==='redo'?' on':''}" data-st="miss" data-id="${esc(b.id)}" aria-label="Furei">✗</button><button class="mv${b.mv?' on':''}" data-mvn="${esc(b.id)}" aria-label="Passar pro dia seguinte" title="Não fiz e quero passar pro dia seguinte">→</button><button data-edit="${esc(b.id)}" aria-label="Editar">✎</button><button data-del="${esc(b.id)}" aria-label="Apagar">🗑</button></div></li>`}).join('')
+  const bl=[...(W.days[day]||[])].sort((a,b)=>toMin(a.s)-toMin(b.s)||toMin(a.e)-toMin(b.e));
+  $('#blocks').innerHTML=bl.length?bl.map((b,j)=>{const a=AM[b.a]||AM.outro,cur=isToday&&nm>=toMin(b.s)&&nm<toMin(b.e);
+    const par=emParalelo(b,bl,j);return `<li class="blk ${b.st==='ok'?'ok':b.st==='miss'?'miss':''}${cur?' now':''}${par?' par':''}"><div class="tm">${esc(b.s)}<small>até ${esc(b.e)}</small></div><div><div class="tt">${esc(b.t)}${par?'<span class="parpill">em paralelo</span>':''}</div>${okL(b.l).map((u,k,a)=>`<a class="lk" href="${esc(u)}" target="_blank" rel="noopener">Abrir${a.length>1?' '+(k+1):''} ↗</a>`).join('')}<span class="chip"><i style="background:${a.c}"></i>${a.n}${cur?' · agora':''}${b.st==='redo'?' · refeito':''}${b.mv?' · passou pro dia seguinte':''}${b.o?' · 2º monitor':''}</span></div><div class="acts"><button class="y${b.st==='ok'?' on':''}" data-st="ok" data-id="${esc(b.id)}" aria-label="Cumpri">✓</button><button class="n${b.st==='miss'||b.st==='redo'?' on':''}" data-st="miss" data-id="${esc(b.id)}" aria-label="Furei">✗</button><button class="mv${b.mv?' on':''}" data-mvn="${esc(b.id)}" aria-label="Passar pro dia seguinte" title="Não fiz e quero passar pro dia seguinte">→</button><button data-edit="${esc(b.id)}" aria-label="Editar">✎</button><button data-del="${esc(b.id)}" aria-label="Apagar">🗑</button></div></li>`}).join('')
     :'<li class="empty">Nenhum bloco nesse dia. Adicione abaixo.</li>';
   const xs=Array.isArray(S.x)?S.x:[];
   $('#xtras').innerHTML=xs.length?xs.map(x=>`<div class="xtra"><div class="r"><div><div class="if">Se ${esc(x.i)}</div><div class="th">→ ${esc(x.t)}</div></div><button data-xuse="${esc(x.id)}">Usar</button><button data-xdel="${esc(x.id)}" aria-label="Apagar">✕</button></div></div>`).join('')
@@ -528,9 +590,9 @@ function render(){
   $('#debt').innerHTML=(misses.length>=3?`<p class="warn">${misses.length} furos nessa semana. Na próxima, coloque menos blocos.</p>`:'')+
     (open.length?open.map(m=>`<div class="goal"><span><strong>${DN[m.d]} ${esc(m.s)}</strong> · ${esc(m.t)}</span><button data-redo="${esc(m.id)}" data-d="${m.d}">Refiz</button></div>`).join('')
     :`<p class="note" style="margin:0 0 10px">${misses.length?'Todos os furos já foram refeitos.':'Nenhum furo pendente. Boa.'}</p>`);
-  const tot={};let all=0;for(let i=0;i<7;i++)(W.days[i]||[]).forEach(b=>{const m=Math.max(0,toMin(b.e)-toMin(b.s));tot[b.a]=(tot[b.a]||0)+m;all+=m});
+  const tot={};let all=0,soma=0;for(let i=0;i<7;i++){(W.days[i]||[]).forEach(b=>{const m=Math.max(0,toMin(b.e)-toMin(b.s));tot[b.a]=(tot[b.a]||0)+m;soma+=m});all+=uniao(W.days[i]||[])}
   $('#bal').innerHTML=AREAS.filter(a=>a.p||tot[a.k]).map(a=>{const sh=all?(tot[a.k]||0)/all*100:0;
-    return `<div class="bl"><span>${a.n}</span><span class="t"><i style="width:${sh}%;background:${a.c}"></i>${a.p?`<b style="left:${a.p}%"></b>`:''}</span><span>${Math.round(sh)}% / ${a.p}%</span></div>`}).join('')+`<p class="note" style="margin:0">Total planejado: ${fmtH(all)}</p>`;
+    return `<div class="bl"><span>${a.n}</span><span class="t"><i style="width:${sh}%;background:${a.c}"></i>${a.p?`<b style="left:${a.p}%"></b>`:''}</span><span>${Math.round(sh)}% / ${a.p}%</span></div>`}).join('')+`<p class="note" style="margin:0">Total planejado: ${fmtH(all)}${soma>all?' (horários em paralelo contam uma vez só)':''}</p>`;
   renderPlan();$('#wake').value=S.wake;$('#sleep').value=S.sleep;
 }
 
@@ -614,7 +676,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.xuse){const x=(S.x||[]).find(y=>y.id===t.dataset.xuse);if(x){if(editId)endEdit();$('#bt').value=x.t.slice(0,80);const n=new Date(),m=n.getHours()*60+n.getMinutes();if(ymd(addD(wk,day))===ymd(n)){$('#bs').value=pad(Math.floor(m/60))+':'+pad(m%60);const e2=Math.min(1439,m+60);$('#be').value=pad(Math.floor(e2/60))+':'+pad(e2%60)}$('#addb').scrollIntoView({block:'center'});$('#berr').textContent='Ajuste o horário e toque em Adicionar.'}return}
   if(t.dataset.edit){startEdit(t.dataset.edit);return}
   if((act||t.dataset.day||t.dataset.del===editId)&&editId)endEdit();
-  if(act){if(act==='prev')wk=addD(wk,-7);if(act==='next')wk=addD(wk,7);if(act==='today'){wk=monday(new Date());day=(new Date().getDay()+6)%7}loadWeek();migraQua23();loadWeek();return}
+  if(act){if(act==='prev')wk=addD(wk,-7);if(act==='next')wk=addD(wk,7);if(act==='today'){wk=monday(new Date());day=(new Date().getDay()+6)%7}loadWeek();migraQua23();migraArtigos();loadWeek();return}
   if(t.dataset.day){day=+t.dataset.day;$('#berr').textContent='';render();return}
   if(t.dataset.st){const b=find(t.dataset.id);if(b){const was=b.st;b.st=(b.st===t.dataset.st||(t.dataset.st==='miss'&&b.st==='redo'))?'':t.dataset.st;
     if(b.st==='ok'&&was!=='ok')trMark(b.t,true);else if(was==='ok'&&b.st!=='ok')trMark(b.t,false);
@@ -641,10 +703,11 @@ $('#addb').addEventListener('submit',e=>{
   if(!t)return;
   if(em<=sm){err.textContent='O fim precisa ser depois do início.';return}
   if(sm<toMin(S.wake)||em>toMin(S.sleep)){err.textContent=`Fora do seu dia útil (${S.wake}–${S.sleep}).`;return}
-  const others=(W.days[day]||[]).filter(b=>b.id!==editId&&!b.o),oa=others.reduce((x,b)=>x+dur(b),0);
-  if(others.some(b=>sm<toMin(b.e)&&em>toMin(b.s))){err.textContent='Esse horário bate com outro bloco.';return}
-  if(oa+(em-sm)>cap()){err.textContent='Não cabe no seu dia útil. Sobram '+fmtH(Math.max(0,cap()-oa))+'.';return}
-  err.textContent='';
+  // Blocos podem bater horário (tarefas em paralelo / entre blocos): só confere se o dia coberto passa do dia útil
+  const others=(W.days[day]||[]).filter(b=>b.id!==editId&&!b.o),oa=uniao(others),par=others.some(b=>sm<toMin(b.e)&&em>toMin(b.s));
+  const cobre=uniao(others.concat([{s,e:en}]));
+  if(cobre>cap()&&cobre>oa){err.textContent='Não cabe no seu dia útil. Sobram '+fmtH(Math.max(0,cap()-oa))+'.';return}
+  err.textContent=par?'Salvo em paralelo: esse horário bate com outro bloco.':'';
   if(editId){const b=find(editId);if(b)Object.assign(b,{s,e:en,t,a});endEdit();save();render();return}
   (W.days[day]=W.days[day]||[]).push({id:uidGen(),s,e:en,t,a,st:'',r:false});
   $('#bt').value='';$('#bs').value=en;$('#be').value=pad(Math.min(23,Math.floor((em+60)/60)))+':'+pad(em%60);
@@ -696,7 +759,7 @@ function syReloadNow(){
 }
 function syApply(data,ua){syWrite(data);SY.ua=ua;SY.dirty=false;sySet(SY.K.ua,ua);sySet(SY.K.dirty,null);clearTimeout(SY.timer);SY.timer=null;syReload();
   // Nuvem pode trazer dados antigos: reaplica as migrações; se algo mudar, fica pendente e sobe uma vez
-  try{if(mode!=='db'){migraRotina();migraLive();migraQua23();loadWeek()}}catch(e){}}
+  try{if(mode!=='db'){migraRotina();migraLive();migraQua23();migraArtigos();loadWeek()}}catch(e){}}
 
 // Detecta qualquer gravação local (inclusive as diretas das migrações)
 try{const P=Storage.prototype,_s=P.setItem,_r=P.removeItem,_c=P.clear;
@@ -846,7 +909,7 @@ function syInit(){
     try{const d=await C.use('desktop');if(d&&d.install&&(await d.install.state())==='available'){const b=$('#install');b.hidden=false;b.onclick=()=>d.install.request().catch(()=>{})}}catch(e){}
   }
   if(mode!=='db'){S=Object.assign(S,lsGet('settings')||{});status('Salvo neste aparelho');migraRotina()}
-  loadWeek();migraLive();migraQua23();loadWeek();trInit();diaInit();
+  loadWeek();migraLive();migraQua23();migraArtigos();loadWeek();trInit();diaInit();
   try{syInit()}catch(e){}
 })();
 }
