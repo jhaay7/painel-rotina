@@ -377,6 +377,48 @@ function migraLive(){
     S.routineVersion=3;lsSet('settings',S);
   }catch(e){}
 }
+// Quarta 23/12/2026 (tênis de manhã): migração v4, só esse dia (índice 2 da semana de 21/12)
+const QUA23=[
+  {s:'07:15',e:'08:00',t:'Tênis com amigos',a:'fam',src:[]},
+  {s:'08:15',e:'08:40',t:'Leitura (sem celular)',a:'leit',src:[0]},
+  {s:'08:40',e:'09:00',t:'Tarefas do Japa (bio, links e pendências)',a:'cont',src:[]},
+  {s:'09:00',e:'15:30',t:'Trade on-chain (trenching)',a:'trade',src:[2,3]},
+  {s:'15:30',e:'16:00',t:'Jornal de trade',a:'trade',src:[4]},
+  {s:'18:00',e:'20:30',t:'Conteúdo (noite) — Gravação 1º vídeo longo YouTube (começar pelos 5 min) + cortes',a:'cont',src:[5,1]},
+  {s:'20:30',e:'21:30',t:'Janela de recompensa',a:'dev',src:[6]},
+  {s:'21:30',e:'22:00',t:'Desaceleração',a:'dev',src:[7]}
+];
+const QUA23_KEY='painel:w2026-12-21';
+function migraQua23Dia(arr){
+  arr=Array.isArray(arr)?arr:[];
+  const old=arr.map(rv2);
+  if(!old.some(k=>k>=0))return arr;
+  const out=arr.filter((b,k)=>old[k]<0);
+  const srcs=k=>arr.filter((x,j)=>old[j]===k);
+  QUA23.forEach(n=>{
+    const sm=toMin(n.s),em=toMin(n.e);
+    if(out.some(x=>!x.o&&sm<toMin(x.e)&&em>toMin(x.s)))return;
+    if(out.some(x=>x.t===n.t&&x.s===n.s))return;
+    const found=n.src.flatMap(srcs);
+    if(n.src.length&&!found.length)return;
+    const nb={id:uidGen(),s:n.s,e:n.e,t:n.t,a:n.a,st:'',r:false};
+    if(found.length){const pri=srcs(n.src[0]);const p=pri.length?pri[0]:found[0];
+      if(p.st)nb.st=p.st;if(p.mv)nb.mv=p.mv;
+      const L=found.flatMap(x=>okL(x.l));if(L.length)nb.l=okL(L)}
+    out.push(nb)});
+  return out}
+function migraQua23(){
+  if(mode==='db')return;
+  if(S.qua23)return;
+  try{
+    let w=null;try{w=JSON.parse(localStorage.getItem(QUA23_KEY))}catch(e){}
+    if(!(w&&w.days&&Array.isArray(w.days[2])))return;
+    const antes=JSON.stringify(w.days[2]);
+    w.days[2]=migraQua23Dia(w.days[2]);
+    if(JSON.stringify(w.days[2])!==antes)localStorage.setItem(QUA23_KEY,JSON.stringify(w));
+    S.qua23=1;if((+S.routineVersion||0)<4)S.routineVersion=4;lsSet('settings',S);
+  }catch(e){}
+}
 function semanaVazia(w){if(!w)return true;for(let i=0;i<7;i++)if(((w.days&&w.days[i])||[]).length)return false;return !(w.goals||[]).length}
 function comRotina(w){w=norm(w);for(let i=0;i<7;i++)w.days[i]=ROTINA.map(b=>({id:uidGen(),s:b.s,e:b.e,t:b.t,a:b.a,st:'',r:!!b.r}));w.rot=1;return w}
 function aplicaRotina(existe){if(W.rot)return;
@@ -572,7 +614,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.xuse){const x=(S.x||[]).find(y=>y.id===t.dataset.xuse);if(x){if(editId)endEdit();$('#bt').value=x.t.slice(0,80);const n=new Date(),m=n.getHours()*60+n.getMinutes();if(ymd(addD(wk,day))===ymd(n)){$('#bs').value=pad(Math.floor(m/60))+':'+pad(m%60);const e2=Math.min(1439,m+60);$('#be').value=pad(Math.floor(e2/60))+':'+pad(e2%60)}$('#addb').scrollIntoView({block:'center'});$('#berr').textContent='Ajuste o horário e toque em Adicionar.'}return}
   if(t.dataset.edit){startEdit(t.dataset.edit);return}
   if((act||t.dataset.day||t.dataset.del===editId)&&editId)endEdit();
-  if(act){if(act==='prev')wk=addD(wk,-7);if(act==='next')wk=addD(wk,7);if(act==='today'){wk=monday(new Date());day=(new Date().getDay()+6)%7}loadWeek();return}
+  if(act){if(act==='prev')wk=addD(wk,-7);if(act==='next')wk=addD(wk,7);if(act==='today'){wk=monday(new Date());day=(new Date().getDay()+6)%7}loadWeek();migraQua23();loadWeek();return}
   if(t.dataset.day){day=+t.dataset.day;$('#berr').textContent='';render();return}
   if(t.dataset.st){const b=find(t.dataset.id);if(b){const was=b.st;b.st=(b.st===t.dataset.st||(t.dataset.st==='miss'&&b.st==='redo'))?'':t.dataset.st;
     if(b.st==='ok'&&was!=='ok')trMark(b.t,true);else if(was==='ok'&&b.st!=='ok')trMark(b.t,false);
@@ -652,7 +694,9 @@ function syReloadNow(){
   diShown='';
   aplicaRotina(!!raw);render();renderTr();diaRender();
 }
-function syApply(data,ua){syWrite(data);SY.ua=ua;SY.dirty=false;sySet(SY.K.ua,ua);sySet(SY.K.dirty,null);clearTimeout(SY.timer);SY.timer=null;syReload()}
+function syApply(data,ua){syWrite(data);SY.ua=ua;SY.dirty=false;sySet(SY.K.ua,ua);sySet(SY.K.dirty,null);clearTimeout(SY.timer);SY.timer=null;syReload();
+  // Nuvem pode trazer dados antigos: reaplica as migrações; se algo mudar, fica pendente e sobe uma vez
+  try{if(mode!=='db'){migraRotina();migraLive();migraQua23();loadWeek()}}catch(e){}}
 
 // Detecta qualquer gravação local (inclusive as diretas das migrações)
 try{const P=Storage.prototype,_s=P.setItem,_r=P.removeItem,_c=P.clear;
@@ -802,7 +846,7 @@ function syInit(){
     try{const d=await C.use('desktop');if(d&&d.install&&(await d.install.state())==='available'){const b=$('#install');b.hidden=false;b.onclick=()=>d.install.request().catch(()=>{})}}catch(e){}
   }
   if(mode!=='db'){S=Object.assign(S,lsGet('settings')||{});status('Salvo neste aparelho');migraRotina()}
-  loadWeek();migraLive();loadWeek();trInit();diaInit();
+  loadWeek();migraLive();migraQua23();loadWeek();trInit();diaInit();
   try{syInit()}catch(e){}
 })();
 }
