@@ -433,30 +433,41 @@ function migraQua23(){
     S.qua23=1;if((+S.routineVersion||0)<4)S.routineVersion=4;lsSet('settings',S);
   }catch(e){}
 }
-// Artigo diário (rotina v5): a partir de qui 24/12/2026, 1 artigo da trilha logo depois da leitura da manhã
-const ART_DESDE='2026-12-24';
+// Artigo diário (rotina v5): qui 24/12/2026 (artigos específicos) e a partir de sáb 26/12/2026, 1 artigo da trilha logo depois da leitura da manhã.
+// Natal: qui 24/12 fica livre a partir das 16:00 e sex 25/12 fica vazio.
+const ART_DESDE='2026-12-26';
 const ART_DIA={s:'07:00',e:'07:20',t:'Ler 1 artigo da trilha (mínimo diário)',a:'leit'};
 const ART_QUI24={s:'07:00',e:'07:30',t:'Ler artigos: @pengboy555 (IA) + @pullupdotfamily',a:'leit',l:['https://x.com/pengboy555/status/2135211835859071253','https://x.com/pullupdotfamily/status/2135578450354450433']};
 const CONT_MANHA_V2={s:'07:00',e:'08:45',t:'Conteúdo (manhã): melhorar vídeos e edições'};
+function natalVespera(arr){
+  // Véspera de Natal: nada a partir das 16:00; bloco que atravessa as 16:00 termina às 16:00
+  const out=[];
+  for(const b of arr){if(!b)continue;const sm=toMin(b.s);if(sm>=16*60)continue;
+    if(toMin(b.e)>16*60&&sm<16*60)out.push({...b,e:'16:00'});else out.push(b)}
+  return out}
 function rotinaDoDia(dt){
+  if(dt==='2026-12-25')return [];
+  if(dt==='2026-12-24')return natalVespera(ROTINA.map(b=>b===ROTINA[1]?ART_QUI24:b).map(b=>b.t===ROTINA[2].t&&b.s==='07:20'?{...b,s:'07:30'}:b));
   if(dt!=='2026-12-24')return ROTINA;
   return ROTINA.map(b=>b===ROTINA[1]?ART_QUI24:b).map(b=>b.t===ROTINA[2].t&&b.s==='07:20'?{...b,s:'07:30'}:b)}
 const ehContManhaV2=b=>!!b&&b.s===CONT_MANHA_V2.s&&b.e===CONT_MANHA_V2.e&&b.t===CONT_MANHA_V2.t;
 function migraArtigosDia(arr,dt){
   arr=Array.isArray(arr)?arr:[];
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||dt<ART_DESDE)return arr;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||dt<'2026-12-24')return arr;
+  if(dt==='2026-12-25')return [];
+  if(dt>'2026-12-24'&&dt<ART_DESDE)return arr;
   const qui=dt==='2026-12-24',art=qui?ART_QUI24:ART_DIA,novoIni=qui?'07:30':'07:20';
   const jaTem=arr.some(b=>b&&(b.t===art.t||b.t===ART_DIA.t||b.t===ART_QUI24.t));
   const i=arr.findIndex(ehContManhaV2);
   if(i<0){
     // Qui 24/12 com a manhã já personalizada: só acrescenta o bloco dos artigos (pode ficar em paralelo), sem mexer no resto
-    if(!qui||jaTem)return arr;
+    if(!qui||jaTem)return qui?natalVespera(arr):arr;
     const nb={id:uidGen(),s:art.s,e:art.e,t:art.t,a:art.a,st:'',r:false,l:okL(art.l)};
-    return arr.concat([nb])}
+    return natalVespera(arr.concat([nb]))}
   const out=arr.slice();
   out[i]={...arr[i],s:novoIni};
   if(!jaTem){const nb={id:uidGen(),s:art.s,e:art.e,t:art.t,a:art.a,st:'',r:false};if(okL(art.l).length)nb.l=okL(art.l);out.splice(i,0,nb)}
-  return out}
+  return qui?natalVespera(out):out}
 function migraArtigos(){
   if(mode==='db')return;
   if((+S.routineVersion||0)>=5)return;
