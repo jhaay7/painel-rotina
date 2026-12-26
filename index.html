@@ -625,7 +625,7 @@ async function unmove(b){const id=b.mv,wkk=b.mvw;delete b.mv;delete b.mvw;
   if(mode==='db'){try{const s=await col().doc(wkk).get();if(s.exists){const nw=norm(s.data());for(let i=0;i<7;i++)nw.days[i]=nw.days[i].filter(x=>x.id!==id);await col().doc(wkk).set(JSON.parse(JSON.stringify(nw)))}}catch(e){}}
   else{const nw=norm(lsGet(wkk));for(let i=0;i<7;i++)nw.days[i]=nw.days[i].filter(x=>x.id!==id);lsSet(wkk,nw)}
   save();render()}
-const TRS=[{k:'vid',n:'Vídeos do canal (YouTube)'},{k:'curto',n:'Vídeos curtos (TikTok)'},{k:'fut',n:'Futuros'},{k:'macro',n:'Macro (academia)'},{k:'cont',n:'Conteúdo'},{k:'ia',n:'IA'},{k:'ler',n:'Leituras (fila)'},{k:'livros',n:'Livros lidos'},{k:'fac',n:'Faculdade'},{k:'outro',n:'Outros'}];
+const TRS=[{k:'vid',n:'Vídeos do canal (YouTube)'},{k:'curto',n:'Vídeos curtos (TikTok)'},{k:'fut',n:'Futuros'},{k:'macro',n:'Podcasts e Áudios/Vídeos Longos'},{k:'cont',n:'Conteúdo'},{k:'ia',n:'IA'},{k:'ler',n:'Leituras (fila)'},{k:'livros',n:'Livros lidos'},{k:'fac',n:'Faculdade'},{k:'outro',n:'Outros'}];
 let trArm='',LEIT=null,TR={items:[]},trLoaded=false,SEED=null,trOpen='',tTR=null;
 const normTR=d=>{const o={items:[],del:[]};if(d&&Array.isArray(d.items))o.items=JSON.parse(JSON.stringify(d.items)).filter(x=>x&&x.k&&x.t);if(d&&Array.isArray(d.del))o.del=d.del.map(String);return o};
 function trSave(){if(mode!=='db'){lsSet('trilhas',TR);return}clearTimeout(tTR);tTR=setTimeout(async()=>{try{await col().doc('trilhas').set(JSON.parse(JSON.stringify(TR)));mirror('trilhas',TR)}catch(e){status('Não salvei as trilhas ('+(e&&e.code||'erro')+')')}},500)}
